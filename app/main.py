@@ -7420,10 +7420,9 @@ DEFAULT_ALERT_SETTINGS = {
     "archive_historical_leaks": True,
     "historical_subdomain_discovery": True,
 
-    # Tech Fingerprinter & Vulnerability Intel
+    # Tech Fingerprinter & Headers / Cookies
     "tech_stack_changes": True,
     "security_header_regressions": True,
-    "known_vulnerability_detected": True,
     "insecure_cookie_configuration": True,
 
     # WAF & Edge Infrastructure
@@ -7443,8 +7442,7 @@ DEFAULT_SCANNING_SETTINGS = {
 }
 
 DEFAULT_API_KEY_SETTINGS = {
-    "shodan_api_key": "",
-    "nvd_api_key": ""
+    "shodan_api_key": ""
 }
 
 @app.get("/api/settings")
@@ -7518,7 +7516,7 @@ async def update_settings(request: Request, user: dict = Depends(get_current_use
         curr_settings = await settings_col.find_one({"key": "global_settings"})
         existing_keys = (curr_settings.get("api_keys", {}) if curr_settings else {}) or {}
         new_keys = {}
-        for k in ["shodan_api_key", "nvd_api_key"]:
+        for k in ["shodan_api_key"]:
             val = data["api_keys"].get(k)
             if val is not None:
                 val_str = str(val).strip()
@@ -7580,40 +7578,6 @@ async def test_shodan_key_endpoint(request: Request, user: dict = Depends(get_cu
         if e.code in (401, 403):
             return {"valid": False, "error": "Invalid Shodan API key (Authentication failed / 401 Unauthorized)."}
         return {"valid": False, "error": f"Shodan API error (HTTP {e.code})"}
-    except Exception as e:
-        return {"valid": False, "error": f"Connection error: {str(e)}"}
-
-@app.post("/api/settings/test-nvd")
-async def test_nvd_key_endpoint(request: Request, user: dict = Depends(get_current_user)):
-    check_analyst(user)
-    data = await request.json()
-    key = data.get("api_key", "").strip()
-    if not key or key.startswith("••••") or key.startswith("****"):
-        settings = await settings_col.find_one({"key": "global_settings"})
-        key = (settings.get("api_keys", {}).get("nvd_api_key") if settings else "") or ""
-    if not key:
-        return {"valid": False, "error": "No NIST NVD API key provided or configured."}
-
-    import urllib.request
-    import urllib.error
-    url = "https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=1"
-    try:
-        req = urllib.request.Request(url, headers={"apiKey": key, "User-Agent": COMMON_USER_AGENT})
-        loop = asyncio.get_event_loop()
-        def _fetch():
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                import json
-                return resp.getcode(), json.loads(resp.read().decode())
-        code, body = await loop.run_in_executor(None, _fetch)
-        if code == 200:
-            return {"valid": True, "message": "NIST NVD API key validated successfully. Rate limit bumped to 50 req/30s."}
-        return {"valid": False, "error": f"NVD API returned status {code}"}
-    except urllib.error.HTTPError as e:
-        if e.code in (401, 403):
-            return {"valid": False, "error": "Invalid NIST NVD API key (403 Forbidden). Ensure your key is activated."}
-        elif e.code == 429:
-            return {"valid": False, "error": "Rate limit exceeded on NIST NVD API."}
-        return {"valid": False, "error": f"NVD API error (HTTP {e.code})"}
     except Exception as e:
         return {"valid": False, "error": f"Connection error: {str(e)}"}
 

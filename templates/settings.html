@@ -837,7 +837,7 @@
                 </div>
             </div>
 
-            <!-- Category 9: Technology & Vulnerability Intelligence -->
+            <!-- Category 9: Technology & Web Application Intelligence -->
             <div class="bg-tech-panel/80 rounded-3xl border border-slate-800 shadow-xl p-5 space-y-4">
                 <div class="flex items-center justify-between pb-3 border-b border-slate-800">
                     <div class="flex items-center space-x-2.5">
@@ -845,30 +845,15 @@
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                         </div>
                         <div>
-                            <h4 class="text-sm font-bold text-white">Technology & Vulnerability Intelligence</h4>
-                            <p class="text-[11px] text-slate-400">CVE correlation, cookie security, stack changes, and header regressions</p>
+                            <h4 class="text-sm font-bold text-white">Technology & Web Application Intelligence</h4>
+                            <p class="text-[11px] text-slate-400">Cookie security, technology stack changes, and header regressions</p>
                         </div>
                     </div>
                 </div>
 
                 <div class="space-y-3 divide-y divide-slate-800/60">
-                    <!-- Known Vulnerabilities (CVE / KEV) -->
-                    <div class="pt-2 flex items-center justify-between gap-3">
-                        <div>
-                            <div class="flex items-center space-x-2">
-                                <span class="text-xs font-bold text-white">Known Vulnerability / CVE Correlation</span>
-                                <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase font-mono bg-red-500/20 text-red-300 border border-red-500/40">Critical</span>
-                            </div>
-                            <p class="text-[11px] text-slate-400 mt-0.5">High/Critical CVEs or CISA Known Exploited Vulnerabilities matched to running software versions</p>
-                        </div>
-                        <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
-                            <input type="checkbox" id="alert-known_vulnerability_detected" onchange="markDirty()" class="sr-only peer">
-                            <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-tech-accent"></div>
-                        </label>
-                    </div>
-
                     <!-- Header Regressions -->
-                    <div class="pt-3 flex items-center justify-between gap-3">
+                    <div class="pt-2 flex items-center justify-between gap-3">
                         <div>
                             <div class="flex items-center space-x-2">
                                 <span class="text-xs font-bold text-white">Security Header Regression</span>
@@ -1283,61 +1268,6 @@
                 </div>
             </div>
 
-            <!-- Card 2: NIST NVD API Key -->
-            <div class="bg-tech-panel/80 rounded-3xl border border-slate-800 shadow-xl p-6 flex flex-col justify-between space-y-5 relative overflow-hidden">
-                <div class="absolute -right-8 -top-8 w-32 h-32 bg-sky-500/5 rounded-full blur-2xl pointer-events-none"></div>
-
-                <div class="space-y-4">
-                    <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                        <div class="flex items-center space-x-3">
-                            <div class="w-10 h-10 rounded-2xl bg-sky-500/15 text-sky-400 border border-sky-500/30 flex items-center justify-center font-black">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-                            </div>
-                            <div>
-                                <h4 class="text-sm font-bold text-white flex items-center gap-2">
-                                    NIST NVD API 2.0
-                                    <span id="nvd-key-badge" class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-slate-800 text-slate-400 border border-slate-700">Not Configured</span>
-                                </h4>
-                                <p class="text-[11px] text-slate-400">Relaxed CVE lookup rate limits (50 req / 30s)</p>
-                            </div>
-                        </div>
-                        <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener noreferrer" class="text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 font-semibold">
-                            <span>Free Key Request</span>
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
-                        </a>
-                    </div>
-
-                    <p class="text-xs text-slate-400 leading-relaxed">
-                        NIST NVD restricts anonymous queries to <span class="text-amber-400 font-semibold">5 requests per 30 seconds</span>. Providing your free NIST API key increases the limit to <span class="text-emerald-400 font-semibold">50 requests per 30 seconds</span>, enabling high-speed live CVE correlation in the <strong class="text-slate-300">Technology Fingerprinter</strong>.
-                    </p>
-
-                    <!-- Key Input Field -->
-                    <div class="space-y-1.5">
-                        <label for="apikey-nvd" class="block text-xs font-semibold text-slate-300">NIST NVD API Key</label>
-                        <div class="relative">
-                            <input type="password" id="apikey-nvd" oninput="markDirty()" placeholder="e.g. 1a2b3c4d-5e6f-7890-... or leave blank" class="w-full px-3.5 py-2.5 pr-20 bg-slate-900 border border-slate-800 focus:border-tech-accent rounded-xl text-xs font-mono text-white placeholder-slate-600 focus:outline-none transition-all">
-                            <div class="absolute inset-y-0 right-1.5 flex items-center space-x-1">
-                                <button type="button" onclick="toggleKeyVisibility('apikey-nvd', 'eye-nvd')" class="p-1.5 text-slate-400 hover:text-white rounded-lg transition-colors" title="Show / Hide Key">
-                                    <svg id="eye-nvd" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Test Output Container -->
-                    <div id="nvd-test-status" class="hidden p-3 rounded-xl text-xs font-mono"></div>
-                </div>
-
-                <!-- Footer with Test Button -->
-                <div class="pt-4 border-t border-slate-800/80 flex items-center justify-between">
-                    <span class="text-[11px] text-slate-500">Without key: 5 req/30s | With key: 50 req/30s</span>
-                    <button type="button" onclick="testNvdKey()" id="btn-test-nvd" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 active:scale-95">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                        <span>Test Connection</span>
-                    </button>
-                </div>
-            </div>
-
         </div>
     </div>
 </div>
@@ -1411,10 +1341,9 @@ const ALL_ALERT_KEYS = [
     'archive_historical_leaks',
     'historical_subdomain_discovery',
 
-    // Technology & Vulnerability Intelligence
+    // Technology & Web Application Intelligence
     'tech_stack_changes',
     'security_header_regressions',
-    'known_vulnerability_detected',
     'insecure_cookie_configuration',
 
     // WAF & Edge Infrastructure
@@ -1507,9 +1436,7 @@ function populateSettingsUI(s) {
     // 5. API Keys
     const apiKeys = s.api_keys || {};
     const shodanIn = document.getElementById('apikey-shodan');
-    const nvdIn = document.getElementById('apikey-nvd');
     if (shodanIn) shodanIn.value = apiKeys.shodan_api_key || '';
-    if (nvdIn) nvdIn.value = apiKeys.nvd_api_key || '';
 
     // Update badges
     const shodanBadge = document.getElementById('shodan-key-badge');
@@ -1520,16 +1447,6 @@ function populateSettingsUI(s) {
         } else {
             shodanBadge.textContent = 'Not Configured';
             shodanBadge.className = 'px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-slate-800 text-slate-400 border border-slate-700';
-        }
-    }
-    const nvdBadge = document.getElementById('nvd-key-badge');
-    if (nvdBadge) {
-        if (apiKeys.nvd_api_key) {
-            nvdBadge.textContent = 'Configured';
-            nvdBadge.className = 'px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
-        } else {
-            nvdBadge.textContent = 'Not Configured';
-            nvdBadge.className = 'px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-slate-800 text-slate-400 border border-slate-700';
         }
     }
 
@@ -1725,8 +1642,7 @@ async function saveSettings() {
     const isDark = document.documentElement.classList.contains('dark');
 
     const apiKeysPayload = {
-        shodan_api_key: (document.getElementById('apikey-shodan')?.value || '').trim(),
-        nvd_api_key: (document.getElementById('apikey-nvd')?.value || '').trim()
+        shodan_api_key: (document.getElementById('apikey-shodan')?.value || '').trim()
     };
 
     const payload = {
@@ -1829,45 +1745,6 @@ async function testShodanKey() {
         } else {
             statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30';
             statusBox.innerHTML = `✕ <strong>Verification Failed</strong>: ${res.error || 'Authentication error'}`;
-        }
-    } catch (e) {
-        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30';
-        statusBox.textContent = `✕ Connection error: ${e.message}`;
-    } finally {
-        if (btn) btn.classList.remove('opacity-50', 'pointer-events-none');
-    }
-}
-
-async function testNvdKey() {
-    const btn = document.getElementById('btn-test-nvd');
-    const statusBox = document.getElementById('nvd-test-status');
-    const keyVal = (document.getElementById('apikey-nvd')?.value || '').trim();
-
-    if (btn) btn.classList.add('opacity-50', 'pointer-events-none');
-    if (statusBox) {
-        statusBox.classList.remove('hidden', 'bg-emerald-500/10', 'text-emerald-300', 'border-emerald-500/30', 'bg-rose-500/10', 'text-rose-300', 'border-rose-500/30');
-        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-slate-800 text-slate-300 border border-slate-700 animate-pulse';
-        statusBox.textContent = 'Connecting to NIST NVD API 2.0...';
-    }
-
-    try {
-        const resp = await fetch('/api/settings/test-nvd', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ api_key: keyVal })
-        });
-        const res = await resp.json();
-        if (resp.ok && res.valid) {
-            statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
-            statusBox.innerHTML = `✓ <strong>Valid NIST NVD Key</strong>: ${res.message}`;
-            const badge = document.getElementById('nvd-key-badge');
-            if (badge) {
-                badge.textContent = 'Configured';
-                badge.className = 'px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
-            }
-        } else {
-            statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30';
-            statusBox.innerHTML = `✕ <strong>Verification Failed</strong>: ${res.error || 'Check key status'}`;
         }
     } catch (e) {
         statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30';

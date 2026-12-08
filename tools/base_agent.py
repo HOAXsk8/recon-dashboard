@@ -465,9 +465,7 @@ class BaseAgent:
         if "port change" in t:
             return "port_scanner_changes"
 
-        # Tech Fingerprinter & Vulnerabilities
-        if "cve-" in t or "vulnerability" in t or "cisa kev" in t:
-            return "known_vulnerability_detected"
+        # Tech Fingerprinter & Headers / Cookies
         if "cookie" in t:
             return "insecure_cookie_configuration"
         if "technology stack changed" in t or "tech stack" in t:
