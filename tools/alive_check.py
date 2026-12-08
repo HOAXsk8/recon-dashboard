@@ -900,7 +900,7 @@ class AliveCheckAgent(BaseAgent):
                         }
                     )
 
-                # Queue Nmap port scan task (top 1000 ports) for all verified IP assets
+                # Queue Nmap port scan task (top 1000 ports) AND parallel Deep Port Scan (Full TCP + Smart UDP) for all verified IP assets
                 if target_ip or alive:
                     exists_scan = await self.tasks_col.find_one({
                         "root_domain": root_domain,
@@ -919,6 +919,26 @@ class AliveCheckAgent(BaseAgent):
                             scan_task["workspace_id"] = ws_id
                         await self.tasks_col.insert_one(scan_task)
                         logger.info(f"Queued Nmap port scan task for verified asset: {target}")
+
+                    exists_deep = await self.tasks_col.find_one({
+                        "root_domain": root_domain,
+                        "target": target,
+                        "task_type": "deep_port_scan",
+                        "status": {"$in": ["pending", "processing"]}
+                    })
+                    if not exists_deep:
+                        deep_task = {
+                            "root_domain": root_domain,
+                            "target": target,
+                            "task_type": "deep_port_scan",
+                            "pipeline_exempt": True,
+                            "status": "pending",
+                            "created_at": datetime.datetime.utcnow()
+                        }
+                        if ws_id:
+                            deep_task["workspace_id"] = ws_id
+                        await self.tasks_col.insert_one(deep_task)
+                        logger.info(f"Queued parallel Deep Port Scan (Full TCP + UDP) for verified asset: {target}")
 
                 # Record full enriched status in infrastructure.subdomains
                 if target != root_domain:

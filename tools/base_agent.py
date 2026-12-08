@@ -5,6 +5,7 @@ import datetime
 import logging
 import urllib.parse
 import hashlib
+import uuid
 import re
 from motor.motor_asyncio import AsyncIOMotorClient
 from typing import Optional, Dict, Any
@@ -249,25 +250,32 @@ class BaseAgent:
                     else:
                         ws_query = {"workspace_id": chosen_ws}
 
+                    run_id = uuid.uuid4().hex
                     task = await self.tasks_col.find_one_and_update(
                         {**base_filter, **ws_query},
-                        {"$set": {"status": "processing", "started_at": now, "last_activity": now}},
+                        {"$set": {"status": "processing", "started_at": now, "last_activity": now, "worker_run_id": run_id, "claimed_by": self.agent_key}},
                         sort=[("priority", -1), ("created_at", 1)]
                     )
                     if task:
+                        task["worker_run_id"] = run_id
+                        task["claimed_by"] = self.agent_key
                         self._last_serviced_ws = chosen_ws
             except Exception as e:
                 logger.debug(f"Fair-share selection error, falling back: {e}")
 
             # 3. Fallback: pop any pending task matching base filter
             if not task:
+                run_id = uuid.uuid4().hex
                 task = await self.tasks_col.find_one_and_update(
                     base_filter,
-                    {"$set": {"status": "processing", "started_at": now, "last_activity": now}},
+                    {"$set": {"status": "processing", "started_at": now, "last_activity": now, "worker_run_id": run_id, "claimed_by": self.agent_key}},
                     sort=[("priority", -1), ("created_at", 1)]
                 )
-                if task and task.get("workspace_id"):
-                    self._last_serviced_ws = str(task["workspace_id"])
+                if task:
+                    task["worker_run_id"] = run_id
+                    task["claimed_by"] = self.agent_key
+                    if task.get("workspace_id"):
+                        self._last_serviced_ws = str(task["workspace_id"])
 
             if not task:
                 return None
@@ -323,6 +331,30 @@ class BaseAgent:
                 )
 
             return task
+
+    async def touch_task_activity(self, task_id) -> None:
+        """Update last_activity timestamp on an active task so long-running scans are not marked stalled."""
+        try:
+            await self.tasks_col.update_one(
+                {"_id": task_id, "status": "processing"},
+                {"$set": {"last_activity": datetime.datetime.utcnow()}}
+            )
+        except Exception as e:
+            logger.debug(f"Failed to touch task activity for {task_id}: {e}")
+
+    async def is_task_still_owned(self, task: dict) -> bool:
+        """Verify this worker instance still exclusively owns the processing task."""
+        if not task or "_id" not in task:
+            return False
+        run_id = task.get("worker_run_id")
+        query = {"_id": task["_id"], "status": "processing"}
+        if run_id:
+            query["worker_run_id"] = run_id
+        try:
+            doc = await self.tasks_col.find_one(query, {"_id": 1})
+            return doc is not None
+        except Exception:
+            return True
 
     async def check_global_pause(self):
         """Check if scanning is globally paused."""
@@ -426,6 +458,10 @@ class BaseAgent:
             return "cloud_devops_port_exposed"
         if "unauthenticated" in t and ("database" in t or "service" in t or "memcached" in t or "redis" in t):
             return "unauthenticated_service_exposed"
+        if "udp service exposed" in t or "exposed udp" in t:
+            return "udp_service_exposed"
+        if "deep scan" in t or "non-standard port" in t:
+            return "deep_scan_port_discovered"
         if "port change" in t:
             return "port_scanner_changes"
 
@@ -854,15 +890,16 @@ class BaseAgent:
             await asyncio.sleep(10)
 
     async def check_completion(self, root_domain):
-        """Check if all tasks for this root domain are completed."""
+        """Check if all standard pipeline tasks for this root domain are completed (ignoring parallel pipeline_exempt tasks)."""
         pending = await self.tasks_col.count_documents({
             "root_domain": root_domain,
+            "pipeline_exempt": {"$ne": True},
             "status": {"$in": ["pending", "processing"]}
         })
         if pending == 0:
             now_iso = datetime.datetime.utcnow().isoformat()
-            await self.domains_col.update_one(
-                {"domain": root_domain},
+            await self.domains_col.update_many(
+                {"domain": root_domain, "scanned": {"$ne": True}},
                 {
                     "$set": {
                         "scanned": True,
@@ -873,7 +910,7 @@ class BaseAgent:
                 }
             )
             try:
-                await self.domains_col.update_one(
+                await self.domains_col.update_many(
                     {"domain": root_domain, "infrastructure.subdomains": {"$exists": True, "$type": "array", "$ne": []}},
                     {"$set": {
                         "infrastructure.subdomains.$[].scanned": True

@@ -589,6 +589,36 @@
                         </label>
                     </div>
 
+                    <!-- Deep Scan Non-Standard TCP Port -->
+                    <div class="pt-3 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="flex items-center space-x-2">
+                                <span class="text-xs font-bold text-white">Deep Scan Non-Standard TCP Port (1–65535)</span>
+                                <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase font-mono bg-orange-500/20 text-orange-300 border border-orange-500/40">High</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Verified non-standard TCP services discovered outside the top-1000 baseline via full 65k port sweep</p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
+                            <input type="checkbox" id="alert-deep_scan_port_discovered" onchange="markDirty()" class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-tech-accent"></div>
+                        </label>
+                    </div>
+
+                    <!-- Exposed UDP Service -->
+                    <div class="pt-3 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="flex items-center space-x-2">
+                                <span class="text-xs font-bold text-white">Exposed UDP Service (SNMP, IPMI, IKE, NTP, RPC)</span>
+                                <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase font-mono bg-red-500/20 text-red-300 border border-red-500/40">High</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Open UDP services confirmed with dual protocol-crafted payload responses (zero open|filtered FPs)</p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
+                            <input type="checkbox" id="alert-udp_service_exposed" onchange="markDirty()" class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-tech-accent"></div>
+                        </label>
+                    </div>
+
                     <!-- Expired TLS Certificate -->
                     <div class="pt-3 flex items-center justify-between gap-3">
                         <div>
@@ -1359,6 +1389,8 @@ const ALL_ALERT_KEYS = [
 
     // Perimeter & Port Scanner / TLS
     'port_scanner_changes',
+    'deep_scan_port_discovered',
+    'udp_service_exposed',
     'cloud_devops_port_exposed',
     'unauthenticated_service_exposed',
     'tls_cert_expired',

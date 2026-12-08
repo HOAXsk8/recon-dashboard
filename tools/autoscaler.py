@@ -208,6 +208,8 @@ class SystemResourceMonitor:
 
 
 # Multi-Tool Scaling Profiles Matrix
+# Container counts are governed dynamically by the live CPU/RAM Target Ceiling (`target_ceiling`);
+# `max_workers` serves only as a high safety guard against runaway container creation.
 TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
     "directory_hunter": {
         "name": "Directory & File Hunter",
@@ -216,7 +218,7 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "directory-hunter-1",
         "baseline_is_numbered": True,
         "min_workers": 2,
-        "max_workers": 16,
+        "max_workers": 64,
         "mem_limit": 1258291200,   # 1200MB
         "nano_cpus": 1000000000,   # 1.0 core
         "priority": 10,
@@ -228,7 +230,7 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "dynamic-js-collector",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 8,
+        "max_workers": 32,
         "mem_limit": 2147483648,   # 2048MB
         "nano_cpus": 1500000000,   # 1.5 cores
         "priority": 9,
@@ -240,7 +242,7 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "alive-check",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 12,
+        "max_workers": 64,
         "mem_limit": 536870912,    # 512MB
         "nano_cpus": 800000000,    # 0.8 core
         "priority": 9,
@@ -251,20 +253,32 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "container_slug": "port-scanner",
         "template_container": "port-scanner",
         "baseline_is_numbered": False,
-        "min_workers": 1,
-        "max_workers": 16,
+        "min_workers": 2,
+        "max_workers": 64,
         "mem_limit": 536870912,    # 512MB
         "nano_cpus": 800000000,    # 0.8 core
-        "priority": 8,
+        "priority": 9,
+    },
+    "deep_port_scanner": {
+        "name": "Deep Port Scanner",
+        "task_type": ["deep_port_scan"],
+        "container_slug": "deep-port-scanner",
+        "template_container": "deep-port-scanner",
+        "baseline_is_numbered": False,
+        "min_workers": 2,
+        "max_workers": 64,
+        "mem_limit": 536870912,    # 512MB
+        "nano_cpus": 800000000,    # 0.8 core
+        "priority": 7,
     },
     "tech_fingerprinter": {
         "name": "Tech Fingerprinter",
-        "task_type": ["tech_detect"],
+        "task_type": ["tech_detect", "tech_fingerprint"],
         "container_slug": "tech-fingerprinter",
         "template_container": "tech-fingerprinter",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 12,
+        "max_workers": 64,
         "mem_limit": 805306368,    # 768MB
         "nano_cpus": 800000000,    # 0.8 core
         "priority": 8,
@@ -276,7 +290,7 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "archive-hunter",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 12,
+        "max_workers": 48,
         "mem_limit": 536870912,    # 512MB
         "nano_cpus": 600000000,    # 0.6 core
         "priority": 7,
@@ -288,10 +302,22 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "subdomain-discovery",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 6,
+        "max_workers": 32,
         "mem_limit": 805306368,    # 768MB
         "nano_cpus": 1000000000,   # 1.0 core
-        "priority": 7,
+        "priority": 8,
+    },
+    "osint_collector": {
+        "name": "OSINT Intelligence Agent",
+        "task_type": ["osint"],
+        "container_slug": "osint-agent",
+        "template_container": "osint-agent",
+        "baseline_is_numbered": False,
+        "min_workers": 1,
+        "max_workers": 32,
+        "mem_limit": 536870912,    # 512MB
+        "nano_cpus": 600000000,    # 0.6 core
+        "priority": 6,
     },
     "bypass_403": {
         "name": "403 Bypass Engine",
@@ -300,7 +326,7 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "bypass-403",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 8,
+        "max_workers": 48,
         "mem_limit": 536870912,    # 512MB
         "nano_cpus": 600000000,    # 0.6 core
         "priority": 6,
@@ -312,7 +338,7 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "screenshot-agent",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 6,
+        "max_workers": 24,
         "mem_limit": 1610612736,   # 1536MB
         "nano_cpus": 1000000000,   # 1.0 core
         "priority": 5,
@@ -324,7 +350,7 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "waf-detector",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 10,
+        "max_workers": 48,
         "mem_limit": 402653184,    # 384MB
         "nano_cpus": 500000000,    # 0.5 core
         "priority": 5,
@@ -336,7 +362,7 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "cloud-storage-auditor",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 10,
+        "max_workers": 48,
         "mem_limit": 402653184,    # 384MB
         "nano_cpus": 500000000,    # 0.5 core
         "priority": 5,
@@ -348,7 +374,7 @@ TOOL_SCALING_PROFILES: Dict[str, Dict[str, Any]] = {
         "template_container": "lb-detector",
         "baseline_is_numbered": False,
         "min_workers": 1,
-        "max_workers": 10,
+        "max_workers": 48,
         "mem_limit": 402653184,    # 384MB
         "nano_cpus": 500000000,    # 0.5 core
         "priority": 5,
@@ -375,24 +401,22 @@ class ReconAutoscaler:
 
         # Hard constraints
         self.target_ceiling = 80.0       # Dynamic ceiling controlled by slider
-        self.scale_up_threshold = 75.0   # Scale up threshold: only add workers when headroom is safely < threshold
+        self.scale_up_threshold = 78.5   # Scale right up to the resource ceiling
         self.emergency_scale_down = 80.0 # Scale down immediately if >= target_ceiling
-        self.loop_interval = 4           # Seconds between autoscaling checks (responsive)
+        self.loop_interval = 2           # Fast 2s evaluation cycle
         self.last_scale_action = 0.0
-        self.cooldown_sec = 4.0          # Settling time after starting or stopping a worker
+        self.cooldown_sec = 1.5          # Responsive settling time between spawns
 
     def get_dynamic_max_workers(self, profile: Dict[str, Any]) -> int:
         """
-        Dynamically scale worker concurrency limit based on configured slider target ceiling (10% to 90%).
-        At 10% (Min): strictly min_workers.
-        At 90% (Max): full max_workers.
-        Scales smoothly with the user's slider setting so adjusting the slider directly adjusts capacity.
+        Allow containers to scale freely up to `max_workers` purely bounded by live CPU/RAM
+        hitting `target_ceiling`. Only restrict to `min_workers` if the user sets the slider to minimum (<= 12%).
         """
         min_w = profile["min_workers"]
         max_w = profile["max_workers"]
-        ratio = max(0.0, min(1.0, (self.target_ceiling - 10.0) / 80.0))
-        dynamic_cap = int(round(min_w + ratio * (max_w - min_w)))
-        return max(min_w, dynamic_cap)
+        if self.target_ceiling <= 12.0:
+            return min_w
+        return max_w
 
     def parse_tool_containers(self, all_containers: List[Dict[str, Any]]) -> Dict[str, Dict[int, Dict[str, Any]]]:
         """
@@ -453,6 +477,23 @@ class ReconAutoscaler:
 
         return queue_depths
 
+    async def requeue_worker_tasks(self, worker_key: str) -> int:
+        """Immediately requeue any in-flight tasks owned by a stopped/scaled-down worker."""
+        try:
+            res = await self.tasks_col.update_many(
+                {"status": "processing", "claimed_by": worker_key},
+                {
+                    "$set": {"status": "pending", "recovered_at": datetime.datetime.utcnow()},
+                    "$unset": {"worker_run_id": "", "claimed_by": ""}
+                }
+            )
+            if res.modified_count:
+                logger.info(f"[Autoscaler] Requeued {res.modified_count} interrupted task(s) from stopped worker '{worker_key}'.")
+            return res.modified_count
+        except Exception as e:
+            logger.debug(f"[Autoscaler] Error requeuing tasks for {worker_key}: {e}")
+            return 0
+
     async def prune_stale_scanners(self, active_worker_keys: set):
         """Clean up any dynamic scanner records from DB for non-running instances."""
         try:
@@ -493,9 +534,16 @@ class ReconAutoscaler:
             logger.debug(f"[Autoscaler] Error reading resource_limit: {e}")
             self.target_ceiling = 80.0
 
-        # Dynamic thresholds based on configured target ceiling
+        # Dynamic thresholds based on configured target ceiling (scale continuously up to within 1.5% of ceiling)
         self.emergency_scale_down = self.target_ceiling
-        self.scale_up_threshold = max(8.0, round(self.target_ceiling - 5.0, 1))
+        self.scale_up_threshold = max(9.0, round(self.target_ceiling - 1.5, 1))
+
+        global_paused = False
+        try:
+            gs = await self.settings_col.find_one({"key": "global_settings"})
+            global_paused = bool(gs and gs.get("scan_pause", False))
+        except Exception:
+            pass
 
         # 1. Fetch task backlogs and container map
         all_containers = self.docker.list_all_containers()
@@ -567,13 +615,14 @@ class ReconAutoscaler:
                 f"Halting spawn and relieving load."
             )
             if (now - self.last_scale_action) >= 3.0:
-                # Find tool with excess workers to stop
-                tool_to_relieve = None
-                max_excess = 0
-                for tool_key, excess in excess_workers_map.items():
-                    if len(excess) > max_excess:
-                        max_excess = len(excess)
-                        tool_to_relieve = tool_key
+                # Find tool with excess workers to stop (prefer lowest-priority background tools first)
+                relief_candidates = [
+                    (TOOL_SCALING_PROFILES[tk]["priority"], -len(ex), tk)
+                    for tk, ex in excess_workers_map.items()
+                    if ex
+                ]
+                relief_candidates.sort()
+                tool_to_relieve = relief_candidates[0][2] if relief_candidates else None
 
                 if tool_to_relieve and excess_workers_map[tool_to_relieve]:
                     target_iid = max(excess_workers_map[tool_to_relieve])
@@ -584,7 +633,9 @@ class ReconAutoscaler:
                     stopped = self.docker.stop_container(target_container, timeout=5)
                     if stopped:
                         self.docker.remove_container(target_container, force=True)
-                        await self.scanners_col.delete_one({"key": f"{tool_to_relieve}_{target_iid}"})
+                        worker_key = f"{tool_to_relieve}_{target_iid}"
+                        await self.requeue_worker_tasks(worker_key)
+                        await self.scanners_col.delete_one({"key": worker_key})
                         self.last_scale_action = now
                         logger.info(f"[Autoscaler] Stopped and removed {target_container}.")
             return
@@ -609,87 +660,99 @@ class ReconAutoscaler:
                         stopped = self.docker.stop_container(target_container, timeout=5)
                         if stopped:
                             self.docker.remove_container(target_container, force=True)
-                            await self.scanners_col.delete_one({"key": f"{tool_key}_{target_iid}"})
+                            worker_key = f"{tool_key}_{target_iid}"
+                            await self.requeue_worker_tasks(worker_key)
+                            await self.scanners_col.delete_one({"key": worker_key})
                             self.last_scale_action = now
                             logger.info(f"[Autoscaler] Downscaled {target_container}.")
                             return
 
         # -------------------------------------------------------------------
-        # 2. SCALE-UP: When headroom is safely available (< scale_up_threshold)
+        # 2. SCALE-UP: Continuously spin up containers for baseline & queued jobs right up to ceiling
         # -------------------------------------------------------------------
-        if peak_pct < self.scale_up_threshold:
+        if not global_paused and peak_pct < self.scale_up_threshold:
             headroom = self.scale_up_threshold - peak_pct
-            effective_cooldown = 3.0 if headroom >= 15.0 else self.cooldown_sec
+            effective_cooldown = 1.0 if headroom >= 10.0 else self.cooldown_sec
 
             if (now - self.last_scale_action) >= effective_cooldown:
-                # Identify candidates needing more workers
                 candidates = []
                 for tool_key, profile in TOOL_SCALING_PROFILES.items():
                     pending = queue_depths[tool_key]["pending"]
                     processing = queue_depths[tool_key]["processing"]
                     running = running_counts[tool_key]
+                    min_w = profile["min_workers"]
                     dyn_max = dynamic_caps[tool_key]
 
-                    if pending > 0 and running < dyn_max:
-                        total_work = pending + processing
-                        if running < total_work:
-                            candidates.append({
-                                "tool_key": tool_key,
-                                "priority": profile["priority"],
-                                "pending": pending,
-                                "running": running,
-                                "max": dyn_max
-                            })
+                    needs_baseline = running < min_w
+                    total_work = pending + processing
+                    needs_queue_scale = (pending > 0 and running < dyn_max and running < total_work)
+
+                    if needs_baseline or needs_queue_scale:
+                        # Fair deficit score: tools below baseline first, then highest pending-per-running-worker ratio
+                        backlog_ratio = round(pending / max(1, running), 2)
+                        candidates.append({
+                            "tool_key": tool_key,
+                            "needs_baseline": 1 if needs_baseline else 0,
+                            "backlog_ratio": backlog_ratio,
+                            "priority": profile["priority"],
+                            "pending": pending,
+                            "running": running,
+                            "max": dyn_max
+                        })
 
                 if candidates:
-                    # Sort candidates by: priority descending, then pending backlog descending
-                    candidates.sort(key=lambda x: (x["priority"], x["pending"]), reverse=True)
-                    top_candidate = candidates[0]
-                    chosen_key = top_candidate["tool_key"]
-                    profile = TOOL_SCALING_PROFILES[chosen_key]
-                    slug = profile["container_slug"]
-                    template = profile["template_container"]
-                    current_instances = tool_instances.get(chosen_key, {})
+                    candidates.sort(
+                        key=lambda x: (x["needs_baseline"], x["backlog_ratio"], x["priority"], x["pending"]),
+                        reverse=True
+                    )
+                    # Spawn up to 2 containers in a single tick when ample headroom (>= 15%) exists
+                    spawns_allowed = 2 if headroom >= 15.0 else 1
+                    spawned_any = False
 
-                    # Check if there is an existing stopped container we can restart
-                    stopped_iids = [iid for iid, info in current_instances.items() if info["state"] != "running"]
-                    if stopped_iids:
-                        next_iid = min(stopped_iids)
-                        target_name = current_instances[next_iid]["name"]
-                        logger.info(
-                            f"[Autoscaler] Headroom available ({peak_pct}% < {self.scale_up_threshold}%). "
-                            f"Starting existing stopped {target_name} for {profile['name']} ({top_candidate['pending']} pending tasks)."
-                        )
-                        started = self.docker.start_container(target_name)
-                        if started:
-                            self.last_scale_action = now
-                            logger.info(f"[Autoscaler] Started {target_name}. Now running: {top_candidate['running'] + 1} workers.")
-                            return
-                    else:
-                        # Find next available instance_id
-                        existing_iids = set(current_instances.keys())
-                        next_iid = 1
-                        while next_iid in existing_iids:
-                            next_iid += 1
+                    for cand in candidates[:spawns_allowed]:
+                        chosen_key = cand["tool_key"]
+                        profile = TOOL_SCALING_PROFILES[chosen_key]
+                        slug = profile["container_slug"]
+                        template = profile["template_container"]
+                        current_instances = tool_instances.get(chosen_key, {})
 
-                        target_name = f"{slug}-{next_iid}"
-                        logger.info(
-                            f"[Autoscaler] Headroom available ({peak_pct}% < {self.scale_up_threshold}%). "
-                            f"Spawning new {target_name} for {profile['name']} ({top_candidate['pending']} pending tasks, cap={top_candidate['max']})."
-                        )
-                        created = self.docker.create_cloned_worker(
-                            name=target_name,
-                            template_name=template,
-                            instance_id=next_iid,
-                            mem_limit=profile["mem_limit"],
-                            nano_cpus=profile["nano_cpus"]
-                        )
-                        if created:
-                            started = self.docker.start_container(target_name)
-                            if started:
-                                self.last_scale_action = now
+                        stopped_iids = [iid for iid, info in current_instances.items() if info["state"] != "running"]
+                        if stopped_iids:
+                            next_iid = min(stopped_iids)
+                            target_name = current_instances[next_iid]["name"]
+                            logger.info(
+                                f"[Autoscaler] Headroom available ({peak_pct}% < {self.scale_up_threshold}%). "
+                                f"Starting existing stopped {target_name} for {profile['name']} ({cand['pending']} pending)."
+                            )
+                            if self.docker.start_container(target_name):
+                                spawned_any = True
+                                logger.info(f"[Autoscaler] Started {target_name}. Now running: {cand['running'] + 1} workers.")
+                        else:
+                            existing_iids = set(current_instances.keys())
+                            next_iid = 1
+                            while next_iid in existing_iids:
+                                next_iid += 1
+
+                            target_name = f"{slug}-{next_iid}"
+                            reason_txt = f"baseline min={profile['min_workers']}" if cand["needs_baseline"] else f"{cand['pending']} pending tasks"
+                            logger.info(
+                                f"[Autoscaler] Headroom available ({peak_pct}% < {self.scale_up_threshold}%). "
+                                f"Spawning {target_name} for {profile['name']} ({reason_txt})."
+                            )
+                            created = self.docker.create_cloned_worker(
+                                name=target_name,
+                                template_name=template,
+                                instance_id=next_iid,
+                                mem_limit=profile["mem_limit"],
+                                nano_cpus=profile["nano_cpus"]
+                            )
+                            if created and self.docker.start_container(target_name):
+                                spawned_any = True
                                 logger.info(f"[Autoscaler] Successfully launched {target_name}.")
-                                return
+
+                    if spawned_any:
+                        self.last_scale_action = now
+                        return
 
         # -------------------------------------------------------------------
         # 3. IDLE SCALE-DOWN: Queue empty, scale back to baseline
@@ -706,17 +769,24 @@ class ReconAutoscaler:
                 if pending == 0 and running > needed:
                     excess = excess_workers_map[tool_key]
                     if excess:
-                        highest_iid = max(excess)
+                        # Prefer stopping an excess worker that is NOT currently processing a task
+                        busy_keys = set(await self.tasks_col.distinct("claimed_by", {"status": "processing"}))
+                        idle_excess = [iid for iid in excess if f"{tool_key}_{iid}" not in busy_keys]
+                        if not idle_excess:
+                            continue
+                        highest_iid = max(idle_excess)
                         slug = profile["container_slug"]
                         target_name = f"{slug}-{highest_iid}"
                         logger.info(
                             f"[Autoscaler] Idle scale-down: {profile['name']} pending queue is empty ({processing} active). "
-                            f"Stopping excess {target_name} back toward baseline ({needed} workers)."
+                            f"Stopping idle excess {target_name} back toward baseline ({needed} workers)."
                         )
                         stopped = self.docker.stop_container(target_name, timeout=10)
                         if stopped:
                             self.docker.remove_container(target_name, force=True)
-                            await self.scanners_col.delete_one({"key": f"{tool_key}_{highest_iid}"})
+                            worker_key = f"{tool_key}_{highest_iid}"
+                            await self.requeue_worker_tasks(worker_key)
+                            await self.scanners_col.delete_one({"key": worker_key})
                             self.last_scale_action = now
                             logger.info(f"[Autoscaler] Stopped, removed and pruned {target_name}.")
                             return

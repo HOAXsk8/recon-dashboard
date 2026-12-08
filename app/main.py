@@ -5854,8 +5854,11 @@ async def scan_now(domain_id: str, request: Request, user: dict = Depends(get_cu
         }}
     )
     
-    # 2. Clear ALL old/stuck tasks for this domain to allow a clean re-entry
-    await tasks_col.delete_many({"root_domain": root_domain})
+    # 2. Clear old/stuck standard tasks for this domain (preserve active parallel pipeline_exempt tasks)
+    await tasks_col.delete_many({
+        "root_domain": root_domain,
+        "$or": [{"pipeline_exempt": {"$ne": True}}, {"status": {"$in": ["completed", "failed", "cancelled"]}}]
+    })
     
     # 3. Create fresh tasks based on domain scope
     fresh_tasks = [
@@ -5868,6 +5871,8 @@ async def scan_now(domain_id: str, request: Request, user: dict = Depends(get_cu
     if is_single:
         fresh_tasks.insert(0, {"root_domain": root_domain, "target": root_domain, "task_type": "verification", "status": "pending", "created_at": datetime.utcnow()})
         fresh_tasks.insert(1, {"root_domain": root_domain, "target": root_domain, "task_type": "scan", "status": "pending", "created_at": datetime.utcnow()})
+        if not await tasks_col.find_one({"root_domain": root_domain, "target": root_domain, "task_type": "deep_port_scan", "status": {"$in": ["pending", "processing"]}}):
+            fresh_tasks.append({"root_domain": root_domain, "target": root_domain, "task_type": "deep_port_scan", "pipeline_exempt": True, "status": "pending", "created_at": datetime.utcnow()})
     else:
         fresh_tasks.insert(0, {"root_domain": root_domain, "target": root_domain, "task_type": "discovery", "status": "pending", "created_at": datetime.utcnow()})
         
@@ -5918,11 +5923,14 @@ async def scan_single_domain(domain_id: str, request: Request, user: dict = Depe
         {"$set": update_data}
     )
     
-    # 2. Clear old tasks for this domain
-    await tasks_col.delete_many({"root_domain": root_domain})
+    # 2. Clear old standard tasks for this domain (preserve active parallel pipeline_exempt tasks)
+    await tasks_col.delete_many({
+        "root_domain": root_domain,
+        "$or": [{"pipeline_exempt": {"$ne": True}}, {"status": {"$in": ["completed", "failed", "cancelled"]}}]
+    })
     
-    # 3. Immediately queue ONLY single-domain tasks (verification, scan, osint, archive_urls, waf_detect, lb_detect, cloud_storage_audit)
-    await tasks_col.insert_many([
+    # 3. Immediately queue single-domain tasks + parallel deep port scan
+    single_tasks = [
         {"root_domain": root_domain, "target": root_domain, "task_type": "verification", "status": "pending", "created_at": datetime.utcnow()},
         {"root_domain": root_domain, "target": root_domain, "task_type": "scan", "status": "pending", "created_at": datetime.utcnow()},
         {"root_domain": root_domain, "target": root_domain, "task_type": "osint", "status": "pending", "created_at": datetime.utcnow()},
@@ -5930,7 +5938,10 @@ async def scan_single_domain(domain_id: str, request: Request, user: dict = Depe
         {"root_domain": root_domain, "target": root_domain, "task_type": "waf_detect", "status": "pending", "created_at": datetime.utcnow()},
         {"root_domain": root_domain, "target": root_domain, "task_type": "lb_detect", "status": "pending", "created_at": datetime.utcnow()},
         {"root_domain": root_domain, "target": root_domain, "task_type": "cloud_storage_audit", "status": "pending", "created_at": datetime.utcnow()}
-    ])
+    ]
+    if not await tasks_col.find_one({"root_domain": root_domain, "target": root_domain, "task_type": "deep_port_scan", "status": {"$in": ["pending", "processing"]}}):
+        single_tasks.append({"root_domain": root_domain, "target": root_domain, "task_type": "deep_port_scan", "pipeline_exempt": True, "status": "pending", "created_at": datetime.utcnow()})
+    await tasks_col.insert_many(single_tasks)
     
     await log_audit(user["username"], "SCAN_SINGLE_DOMAIN", f"Triggered single-target scan for {root_domain} (subdomain discovery bypassed)", request)
     return {"status": "success"}
@@ -5989,8 +6000,11 @@ async def bulk_scan_now(request: Request, user: dict = Depends(get_current_user)
             }}
         )
         
-        # 2. Clear ALL old/stuck tasks
-        await tasks_col.delete_many({"root_domain": root_domain})
+        # 2. Clear old/stuck standard tasks (preserve active parallel pipeline_exempt tasks)
+        await tasks_col.delete_many({
+            "root_domain": root_domain,
+            "$or": [{"pipeline_exempt": {"$ne": True}}, {"status": {"$in": ["completed", "failed", "cancelled"]}}]
+        })
         
         # 3. Create fresh tasks based on scope
         tasks_to_insert = [
@@ -6068,8 +6082,9 @@ async def rescan_all(request: Request, user: dict = Depends(get_current_user)):
         }}
     )
     
-    # 2. Clear existing tasks in this workspace
-    task_del_query = ws_clause if ws_clause else {}
+    # 2. Clear existing standard tasks in this workspace (preserve active parallel pipeline_exempt tasks)
+    exempt_filter = {"$or": [{"pipeline_exempt": {"$ne": True}}, {"status": {"$in": ["completed", "failed", "cancelled"]}}]}
+    task_del_query = {"$and": [ws_clause, exempt_filter]} if ws_clause else exempt_filter
     await tasks_col.delete_many(task_del_query)
     
     # 3. Queue fresh tasks for all root domains + all existing subdomains
@@ -6976,14 +6991,39 @@ def build_tool_tasks(tool_key: str, domain_doc: dict, target: str, priority_val:
         })
         
     elif tool_key == "port_scanner":
-        tasks.append({
-            "root_domain": root_domain,
-            "target": target,
-            "task_type": "scan",
-            "status": "pending",
-            "priority": priority_val,
-            "created_at": created_at_val
-        })
+        targets_to_scan = [target]
+        if is_run_all and not is_single:
+            for sub in (domain_doc.get("infrastructure") or {}).get("subdomains") or []:
+                if isinstance(sub, dict) and sub.get("name") and sub.get("name") != root_domain:
+                    if sub.get("alive") is not False and (sub.get("ip") or sub.get("alive")):
+                        targets_to_scan.append(sub["name"])
+        for tgt in dict.fromkeys(targets_to_scan):
+            tasks.append({
+                "root_domain": root_domain,
+                "target": tgt,
+                "task_type": "scan",
+                "status": "pending",
+                "priority": priority_val,
+                "created_at": created_at_val
+            })
+
+    elif tool_key in ["deep_port_scanner", "deep_port_scan"]:
+        targets_to_scan = [target]
+        if is_run_all and not is_single:
+            for sub in (domain_doc.get("infrastructure") or {}).get("subdomains") or []:
+                if isinstance(sub, dict) and sub.get("name") and sub.get("name") != root_domain:
+                    if sub.get("alive") is not False and (sub.get("ip") or sub.get("alive")):
+                        targets_to_scan.append(sub["name"])
+        for tgt in dict.fromkeys(targets_to_scan):
+            tasks.append({
+                "root_domain": root_domain,
+                "target": tgt,
+                "task_type": "deep_port_scan",
+                "pipeline_exempt": True,
+                "status": "pending",
+                "priority": priority_val,
+                "created_at": created_at_val
+            })
         
     elif tool_key in ["osint_collector", "osint_agent"]:
         tasks.append({
@@ -7358,6 +7398,8 @@ DEFAULT_ALERT_SETTINGS = {
 
     # Perimeter & Port Scanner / TLS
     "port_scanner_changes": True,
+    "deep_scan_port_discovered": True,
+    "udp_service_exposed": True,
     "cloud_devops_port_exposed": True,
     "unauthenticated_service_exposed": True,
     "tls_cert_expired": True,
@@ -7598,12 +7640,28 @@ async def unmute_all_fingerprints(request: Request, user: dict = Depends(get_cur
 @app.post("/api/settings/recover-stuck-tasks")
 async def recover_stuck_tasks(request: Request, user: dict = Depends(get_current_user)):
     check_analyst(user)
-    res = await tasks_col.update_many(
+    now = datetime.utcnow()
+    res_proc = await tasks_col.update_many(
         {"status": "processing"},
-        {"$set": {"status": "pending", "recovered_at": datetime.utcnow()}}
+        {"$set": {"status": "pending", "recovered_at": now}, "$unset": {"worker_run_id": "", "claimed_by": ""}}
     )
-    await log_audit(user["username"], "RECOVER_STUCK_TASKS", f"Recovered {res.modified_count} stuck tasks to pending", request)
-    return {"status": "success", "recovered_count": res.modified_count}
+    res_failed = await tasks_col.update_many(
+        {"status": "failed"},
+        {"$set": {"status": "pending", "recovered_at": now, "retry_count": 0}, "$unset": {"worker_run_id": "", "claimed_by": "", "error": ""}}
+    )
+    total_recovered = res_proc.modified_count + res_failed.modified_count
+    await log_audit(
+        user["username"],
+        "RECOVER_STUCK_TASKS",
+        f"Recovered {total_recovered} tasks to pending ({res_proc.modified_count} stuck processing, {res_failed.modified_count} failed)",
+        request
+    )
+    return {
+        "status": "success",
+        "recovered_count": total_recovered,
+        "recovered_processing": res_proc.modified_count,
+        "recovered_failed": res_failed.modified_count
+    }
 
 @app.post("/api/settings/toggle-pause")
 async def toggle_scan_pause(request: Request, user: dict = Depends(get_current_user)):
@@ -7646,10 +7704,11 @@ async def continue_scanning(request: Request, user: dict = Depends(get_current_u
         upsert=True
     )
 
-    # 2. Recover any tasks stuck in processing (e.g. from standby / sleep) back to pending
+    # 2. Recover any tasks stuck in processing or failed (e.g. from standby / sleep) back to pending
+    now_dt = datetime.utcnow()
     proc_reset = await tasks_col.update_many(
-        {"status": "processing"},
-        {"$set": {"status": "pending", "recovered_at": datetime.utcnow()}}
+        {"status": {"$in": ["processing", "failed"]}},
+        {"$set": {"status": "pending", "recovered_at": now_dt}, "$unset": {"worker_run_id": "", "claimed_by": "", "error": ""}}
     )
 
     # 3. Check count of pending tasks
@@ -7677,8 +7736,11 @@ async def continue_scanning(request: Request, user: dict = Depends(get_current_u
                 }}
             )
 
-            # Clean stale tasks and queue fresh initial cycle tasks
-            await tasks_col.delete_many({"root_domain": root_domain})
+            # Clean stale standard tasks and queue fresh initial cycle tasks
+            await tasks_col.delete_many({
+                "root_domain": root_domain,
+                "$or": [{"pipeline_exempt": {"$ne": True}}, {"status": {"$in": ["completed", "failed", "cancelled"]}}]
+            })
             cycle_tasks = [
                 {"root_domain": root_domain, "target": root_domain, "task_type": "osint", "status": "pending", "created_at": datetime.utcnow()},
                 {"root_domain": root_domain, "target": root_domain, "task_type": "archive_urls", "status": "pending", "created_at": datetime.utcnow()},

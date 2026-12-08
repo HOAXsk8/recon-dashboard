@@ -1840,12 +1840,16 @@
                                             ${sys.services?.map(svc => `
                                                 <div class="recon-sub-item flex items-center justify-between p-3.5 rounded-xl hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
                                                     <div class="flex items-center space-x-3 truncate mr-2">
-                                                        <div class="w-10 h-10 bg-tech-accent/10 rounded-lg flex items-center justify-center text-tech-accent font-bold font-mono text-sm shrink-0">
-                                                            ${svc.port}
+                                                        <div class="w-10 h-10 ${(svc.protocol || 'tcp') === 'udp' ? 'bg-amber-500/10 text-amber-400' : 'bg-tech-accent/10 text-tech-accent'} rounded-lg flex flex-col items-center justify-center font-bold font-mono text-xs shrink-0 leading-tight">
+                                                            <span>${svc.port}</span>
+                                                            <span class="text-[8px] opacity-75 uppercase">${(svc.protocol || 'tcp')}</span>
                                                         </div>
                                                         <div class="truncate">
-                                                            <p class="font-bold text-slate-900 dark:text-white uppercase text-xs tracking-wider truncate">${svc.service || 'Unknown Service'}</p>
-                                                            <p class="text-[11px] text-slate-500 font-mono truncate">${svc.software || ''} ${svc.version || ''}</p>
+                                                            <div class="flex items-center space-x-1.5">
+                                                                <p class="font-bold text-slate-900 dark:text-white uppercase text-xs tracking-wider truncate">${svc.service || 'Unknown Service'}</p>
+                                                                ${svc.discovery_source === 'deep_scan' ? '<span class="px-1.5 py-0.2 bg-purple-500/15 text-purple-300 border border-purple-500/30 rounded text-[9px] font-mono font-bold uppercase shrink-0">Deep</span>' : ''}
+                                                            </div>
+                                                            <p class="text-[11px] text-slate-500 font-mono truncate">${svc.software || svc.banner || ''} ${svc.version || ''}</p>
                                                         </div>
                                                     </div>
                                                     <span class="px-2.5 py-0.5 bg-tech-success/10 text-tech-success rounded text-[10px] font-bold uppercase tracking-wider border border-tech-success/20 shrink-0">Open</span>

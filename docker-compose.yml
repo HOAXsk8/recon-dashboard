@@ -98,6 +98,22 @@ services:
       - db
       - dashboard
 
+  deep-port-scanner:
+    image: recon-dashboard:latest
+    container_name: deep-port-scanner
+    environment:
+      - MONGO_HOST=localhost
+      - MONGO_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD}
+    command: [ "python", "tools/deep_port_scanner.py" ]
+    volumes:
+      - ./tools:/app/tools
+    restart: always
+    init: true
+    network_mode: "host"
+    depends_on:
+      - db
+      - dashboard
+
   whois-lookup:
     image: recon-dashboard:latest
     container_name: whois-lookup

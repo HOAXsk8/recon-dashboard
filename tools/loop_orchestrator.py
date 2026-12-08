@@ -13,7 +13,9 @@ TASK_AGENT_MAP = {
     "verification": "alive_check",
     "port_scan": "port_scanner",
     "scan": "port_scanner",
+    "deep_port_scan": "deep_port_scanner",
     "tech_detect": "tech_fingerprinter",
+    "tech_fingerprint": "tech_fingerprinter",
     "whatweb_detect": "whatweb_fingerprinter",
     "waf_detect": "waf_detector",
     "lb_detect": "lb_detector",
@@ -57,8 +59,14 @@ class ContinuousLoopAgent(BaseAgent):
                 "last_cycle_completed": last_completed
             }}
         )
-        # Clear any stale or orphan tasks for this domain before re-queuing
-        await self.tasks_col.delete_many({"root_domain": root_domain})
+        # Clear stale standard tasks for this domain before re-queuing (preserve active parallel pipeline_exempt tasks)
+        await self.tasks_col.delete_many({
+            "root_domain": root_domain,
+            "$or": [
+                {"pipeline_exempt": {"$ne": True}},
+                {"status": {"$in": ["completed", "failed", "cancelled"]}}
+            ]
+        })
 
         cycle_tasks = [
             {"root_domain": root_domain, "target": root_domain, "task_type": "osint", "status": "pending", "created_at": datetime.datetime.utcnow()},
@@ -70,6 +78,21 @@ class ContinuousLoopAgent(BaseAgent):
         if is_single:
             cycle_tasks.insert(0, {"root_domain": root_domain, "target": root_domain, "task_type": "verification", "status": "pending", "created_at": datetime.datetime.utcnow()})
             cycle_tasks.insert(1, {"root_domain": root_domain, "target": root_domain, "task_type": "scan", "status": "pending", "created_at": datetime.datetime.utcnow()})
+            existing_deep = await self.tasks_col.find_one({
+                "root_domain": root_domain,
+                "target": root_domain,
+                "task_type": "deep_port_scan",
+                "status": {"$in": ["pending", "processing"]}
+            })
+            if not existing_deep:
+                cycle_tasks.append({
+                    "root_domain": root_domain,
+                    "target": root_domain,
+                    "task_type": "deep_port_scan",
+                    "pipeline_exempt": True,
+                    "status": "pending",
+                    "created_at": datetime.datetime.utcnow()
+                })
         else:
             cycle_tasks.insert(0, {"root_domain": root_domain, "target": root_domain, "task_type": "discovery", "status": "pending", "created_at": datetime.datetime.utcnow()})
 
@@ -103,19 +126,21 @@ class ContinuousLoopAgent(BaseAgent):
 
     async def recover_stale_tasks(self):
         """
-        Intelligently recover tasks stuck in 'processing'.
-        Unlike naive timeouts that prematurely cancel active scans (like ffuf or nmap),
-        this checks if the worker agent is actively heartbeating.
-        Tasks are only recovered if:
-          1. The scanner agent is dead/unresponsive (> 180s without heartbeat) and task has been processing > 3m.
-          2. The task has had zero activity for > 45 minutes (hard stall).
+        Intelligently recover and requeue stuck or transiently failed tasks:
+          1. Exact Worker Liveness: Checks the heartbeat of the exact `claimed_by` worker instance
+             (so tasks owned by scaled-down or crashed workers like `deep_port_scanner_2` are rescued
+             within 2 minutes even while baseline `#1` remains alive).
+          2. Activity Heartbeat Stall: Long-running scans (`scan`, `deep_port_scan`) update `last_activity`
+             every 25s while active; if `last_activity` freezes for >10m (or >5m on fast tasks / >25m on
+             non-heartbeating tasks), the hung task is requeued to `pending`.
+          3. Transient Failure Retry: Automatically requeues `failed` tasks up to 3 attempts after a 60s backoff.
         """
         now = datetime.datetime.utcnow()
-        agent_heartbeat_cutoff = now - datetime.timedelta(seconds=180)
-        hard_stall_cutoff = now - datetime.timedelta(minutes=45)
+        agent_heartbeat_cutoff = now - datetime.timedelta(seconds=120)
+        claimed_dead_grace = now - datetime.timedelta(seconds=90)
         agent_dead_cutoff = now - datetime.timedelta(minutes=3)
 
-        processing_tasks = await self.tasks_col.find({"status": "processing"}).to_list(length=200)
+        processing_tasks = await self.tasks_col.find({"status": "processing"}).to_list(length=None)
 
         # Cache scanner heartbeat statuses
         active_scanners = {}
@@ -126,15 +151,21 @@ class ContinuousLoopAgent(BaseAgent):
             task_id = task["_id"]
             task_type = task.get("task_type", "unknown")
             target = task.get("target", "unknown")
-            last_activity = task.get("last_activity") or task.get("started_at") or task.get("created_at")
+            started_at = task.get("started_at") or task.get("created_at")
+            last_activity = task.get("last_activity") or started_at
+            claimed_by = task.get("claimed_by")
 
             agent_key = TASK_AGENT_MAP.get(task_type)
-            matching_heartbeats = [
-                hb for k, hb in active_scanners.items()
-                if (k == agent_key or (agent_key and k.startswith(f"{agent_key}_"))) and hb
-            ]
-            last_heartbeat = max(matching_heartbeats) if matching_heartbeats else None
-            agent_alive = last_heartbeat and last_heartbeat > agent_heartbeat_cutoff
+            if claimed_by:
+                specific_hb = active_scanners.get(claimed_by)
+                agent_alive = bool(specific_hb and specific_hb > agent_heartbeat_cutoff)
+            else:
+                matching_heartbeats = [
+                    hb for k, hb in active_scanners.items()
+                    if (k == agent_key or (agent_key and k.startswith(f"{agent_key}_"))) and hb
+                ]
+                last_heartbeat = max(matching_heartbeats) if matching_heartbeats else None
+                agent_alive = bool(last_heartbeat and last_heartbeat > agent_heartbeat_cutoff)
 
             should_recover = False
             recovery_reason = ""
@@ -142,28 +173,61 @@ class ContinuousLoopAgent(BaseAgent):
             if not last_activity:
                 should_recover = True
                 recovery_reason = "missing timestamp"
-            elif agent_alive:
-                # Fast tasks (discovery, verification, waf, lb, osint) shouldn't hang for more than 5 minutes
+            elif not agent_alive:
+                cutoff = claimed_dead_grace if claimed_by else agent_dead_cutoff
+                if last_activity < cutoff:
+                    should_recover = True
+                    owner_label = claimed_by or agent_key
+                    recovery_reason = f"worker '{owner_label}' is offline or scaled down"
+            else:
                 fast_tasks = {"discovery", "verification", "waf_detect", "lb_detect", "osint", "archive_urls"}
-                stall_limit_mins = 5 if task_type in fast_tasks else 25
+                heartbeating_scan_tasks = {"scan", "port_scan", "deep_port_scan"}
+                if task_type in fast_tasks:
+                    stall_limit_mins = 5
+                elif task_type in heartbeating_scan_tasks:
+                    # Active scans touch last_activity every 25s; 10m of zero activity means wedged
+                    stall_limit_mins = 10
+                else:
+                    stall_limit_mins = 25
                 stall_cutoff = now - datetime.timedelta(minutes=stall_limit_mins)
                 if last_activity < stall_cutoff:
                     should_recover = True
-                    recovery_reason = f"task stall (no activity for {stall_limit_mins}+ minutes since {last_activity})"
-            else:
-                # Agent appears dead or offline
-                if last_activity < agent_dead_cutoff:
-                    should_recover = True
-                    recovery_reason = f"agent '{agent_key}' is unresponsive (last heartbeat: {last_heartbeat})"
+                    recovery_reason = f"task stall (no activity heartbeat for {stall_limit_mins}+ minutes since {last_activity})"
 
             if should_recover:
                 logger.warning(
-                    f"Loop Orchestrator: Resetting stale {task_type} task for {target} (ID: {task_id}) "
+                    f"Loop Orchestrator: Requeueing stuck {task_type} task for {target} (ID: {task_id}) "
                     f"back to pending. Reason: {recovery_reason}"
                 )
                 await self.tasks_col.update_one(
                     {"_id": task_id},
-                    {"$set": {"status": "pending", "recovered_at": now}}
+                    {
+                        "$set": {"status": "pending", "recovered_at": now},
+                        "$unset": {"worker_run_id": "", "claimed_by": ""}
+                    }
+                )
+
+        # Auto-rescue transiently failed tasks (up to 3 retries after 60s cooldown)
+        retry_cutoff = now - datetime.timedelta(seconds=60)
+        failed_tasks = await self.tasks_col.find({
+            "status": "failed",
+            "$or": [{"retry_count": {"$exists": False}}, {"retry_count": {"$lt": 3}}]
+        }).to_list(length=200)
+
+        for ftask in failed_tasks:
+            failed_ts = ftask.get("failed_at") or ftask.get("last_activity") or ftask.get("started_at") or ftask.get("created_at")
+            if not failed_ts or failed_ts <= retry_cutoff:
+                retries = int(ftask.get("retry_count", 0)) + 1
+                logger.warning(
+                    f"Loop Orchestrator: Auto-requeueing failed {ftask.get('task_type')} task for "
+                    f"{ftask.get('target')} (retry {retries}/3, prev error: {ftask.get('error')})"
+                )
+                await self.tasks_col.update_one(
+                    {"_id": ftask["_id"]},
+                    {
+                        "$set": {"status": "pending", "retry_count": retries, "recovered_at": now},
+                        "$unset": {"worker_run_id": "", "claimed_by": "", "error": ""}
+                    }
                 )
 
     async def watchdog_ensure_running(self):
@@ -192,9 +256,10 @@ class ContinuousLoopAgent(BaseAgent):
         async for domain in cursor:
             root_domain = domain["domain"]
 
-            # Count active tasks (pending or processing)
+            # Count active standard pipeline tasks (pending or processing, excluding parallel pipeline_exempt tasks)
             active_count = await self.tasks_col.count_documents({
                 "root_domain": root_domain,
+                "pipeline_exempt": {"$ne": True},
                 "status": {"$in": ["pending", "processing"]}
             })
 
@@ -220,15 +285,16 @@ class ContinuousLoopAgent(BaseAgent):
             last_scanned_str = domain.get("last_scanned")
 
             if not is_scanned:
-                # Unscanned or interrupted domain with 0 active tasks
-                total_tasks = await self.tasks_col.count_documents({"root_domain": root_domain})
+                # Unscanned or interrupted domain with 0 active standard tasks
+                std_filter = {"root_domain": root_domain, "pipeline_exempt": {"$ne": True}}
+                total_tasks = await self.tasks_col.count_documents(std_filter)
                 if total_tasks == 0:
                     logger.info(f"Loop Orchestrator Watchdog: Domain {root_domain} has no tasks. Starting initial scan.")
                     await self.start_domain_scan(domain, reason="unscanned_new_domain")
                 else:
                     # Tasks exist but none are active: check completion
-                    completed_count = await self.tasks_col.count_documents({"root_domain": root_domain, "status": "completed"})
-                    failed_count = await self.tasks_col.count_documents({"root_domain": root_domain, "status": "failed"})
+                    completed_count = await self.tasks_col.count_documents({**std_filter, "status": "completed"})
+                    failed_count = await self.tasks_col.count_documents({**std_filter, "status": "failed"})
                     if completed_count + failed_count == total_tasks:
                         logger.info(f"Loop Orchestrator Watchdog: All {total_tasks} tasks completed for {root_domain}. Marking completion.")
                         await self.check_completion(root_domain)
@@ -286,7 +352,7 @@ class ContinuousLoopAgent(BaseAgent):
                     )
                     await self.tasks_col.update_many(
                         {"status": "processing"},
-                        {"$set": {"status": "pending", "recovered_at": now}}
+                        {"$set": {"status": "pending", "recovered_at": now}, "$unset": {"worker_run_id": "", "claimed_by": ""}}
                     )
             self._last_loop_time = now
 
